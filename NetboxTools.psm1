@@ -18,7 +18,7 @@ function Connect-Netbox {
     $Global:NbxToken = $Token
     $Global:NbxGetHeaders = @{
         Authorization = "Token $Token"
-        Accept = "application/json; indent=4"
+        Accept = "application/json; indent=4; charset=utf-8"
     }
 
     $Global:NbxPostHeaders = @{
@@ -29,6 +29,7 @@ function Connect-Netbox {
 }
 
 function Test-NetboxConnection {
+    [CmdletBinding()]
     param ()
 
     if (!$Global:NbxUrl -or !$Global:NbxPostHeaders -or !$Global:NbxGetHeaders) {
@@ -36,14 +37,17 @@ function Test-NetboxConnection {
         return
     }
     try {
-        Invoke-RestMethod -Uri "$NbxUrl/api/users/users/" -Method Get -Headers $NbxGetHeaders
+        [void](Invoke-RestMethod -Uri "$NbxUrl/api/users/users/" -Method Get -Headers $NbxGetHeaders)
     }
     catch {
         throw
     }
 }
 
+#region Get
+
 function Get-NbxInterface {
+    [CmdletBinding()]
     param (
         [Parameter(
             Mandatory = $true,
@@ -53,12 +57,46 @@ function Get-NbxInterface {
     )
 
     Test-NetboxConnection
-
     return (Invoke-RestMethod -Uri "$Global:NbxUrl/api/dcim/interfaces/?device=$DeviceName&limit=1000" -Headers $NbxGetHeaders -Method Get).results
 
 }
 
+
+function Get-NbxDevice {
+    [CmdletBinding()]
+    param (
+        [Parameter(
+            Mandatory = $true,
+            Position = 0
+        )]
+        [string]$DeviceName
+    )
+
+    Test-NetboxConnection
+    return (Invoke-RestMethod -Uri "$Global:NbxUrl/api/dcim/devices/?name=$DeviceName&limit=1000" -Headers $NbxGetHeaders -Method Get).results
+
+}
+
+
+function Get-NbxIPAddress {
+    [CmdletBinding()]
+    param (
+        [Parameter(
+            Mandatory = $true,
+            Position = 0
+        )]
+        [string]$IPAddress
+    )
+
+    Test-NetboxConnection
+    return (Invoke-RestMethod -Uri "$Global:NbxUrl/api/ipam/ip-addresses/?address=$IPAddress&limit=1000" -Headers $NbxGetHeaders -Method Get).results
+
+}
+#endregion
+
+#region New
 function New-NbxInterface {
+    [CmdletBinding()]
     param (
         [Parameter(
             Mandatory = $true,
@@ -220,9 +258,9 @@ function New-NbxInterface {
         return
     }
 
-    $Device = Invoke-RestMethod -Uri "$Global:NbxUrl/api/dcim/devices/?name=$DeviceName" -Headers $NbxGetHeaders -Method Get
+    $Device = Get-NbxDevice -DeviceName $DeviceName
 
-    if ($Device.results.Count -eq 0) {
+    if (!$Device -eq 0) {
         Write-Error "Device '$DeviceName' not found."
         return
     }
@@ -236,6 +274,9 @@ function New-NbxInterface {
     Get-NbxInterface -DeviceName $DeviceName | Where-Object { $PSItem.name -eq $InterfaceName }
 }
 
+#endregion
+
+#region Set
 function Set-NbxInterfacePrimaryMac {
     [CmdletBinding()]
     param (
@@ -284,3 +325,4 @@ function Set-NbxInterfacePrimaryMac {
 
     Invoke-RestMethod -Method Patch -Uri "$Global:NbxUrl/api/dcim/interfaces/$($Interface.id)/" -Headers $NbxPostHeaders -Body (@{ primary_mac_address = $mac.id } | ConvertTo-Json -Depth 5)
 }
+#endregion
