@@ -28,6 +28,21 @@ function Connect-Netbox {
 
 }
 
+function Test-NetboxConnection {
+    param ()
+
+    if (!$Global:NbxUrl -or !$Global:NbxPostHeaders -or !$Global:NbxGetHeaders) {
+        Write-Warning "Netbox connection parameters are not set. Please use Connect-Netbox first."
+        return
+    }
+    try {
+        Invoke-RestMethod -Uri "$NbxUrl/api/users/users/" -Method Get -Headers $NbxGetHeaders
+    }
+    catch {
+        throw
+    }
+}
+
 function Get-NbxInterface {
     param (
         [Parameter(
@@ -36,6 +51,8 @@ function Get-NbxInterface {
         )]
         [string]$DeviceName
     )
+
+    Test-NetboxConnection
 
     return (Invoke-RestMethod -Uri "$Global:NbxUrl/api/dcim/interfaces/?device=$DeviceName&limit=1000" -Headers $NbxGetHeaders -Method Get).results
 
@@ -195,6 +212,7 @@ function New-NbxInterface {
         )]
         [string]$InterfaceType
     )
+    Test-NetboxConnection
 
     $Interface = Get-NbxInterface -DeviceName $DeviceName | Where-Object { $PSItem.name -eq $InterfaceName }
     if ($Interface) {
@@ -240,9 +258,11 @@ function Set-NbxInterfacePrimaryMac {
         [string]$MacAddress
     )
 
+    Test-NetboxConnection
+
     $Interface = Get-NbxInterface -DeviceName $DeviceName | Where-Object { $PSItem.name -eq $InterfaceName }
 
-    if (-not $Interface) {
+    if (!$Interface) {
         Write-Error "Interface '$InterfaceName' not found on device '$DeviceName'."
         return
     }
