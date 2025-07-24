@@ -53,11 +53,22 @@ function Get-NbxInterface {
             Mandatory = $true,
             Position = 0
         )]
-        [string]$DeviceName
+        [string]$DeviceName,
+
+        [Parameter(
+            Mandatory = $false,
+            Position = 1
+        )]
+        [string]$InterfaceName
+
     )
 
     Test-NetboxConnection
-    return (Invoke-RestMethod -Uri "$Global:NbxUrl/api/dcim/interfaces/?device=$DeviceName&limit=1000" -Headers $NbxGetHeaders -Method Get).results
+    $RequestUrl = "$Global:NbxUrl/api/dcim/interfaces/?limit=1000&device=$DeviceName"
+    if ($InterfaceName) {
+        $RequestUrl += "&name=$InterfaceName"
+    }
+    return (Invoke-RestMethod -Uri $RequestUrl -Headers $NbxGetHeaders -Method Get).results
 
 }
 
@@ -73,10 +84,51 @@ function Get-NbxDevice {
     )
 
     Test-NetboxConnection
-    return (Invoke-RestMethod -Uri "$Global:NbxUrl/api/dcim/devices/?name=$DeviceName&limit=1000" -Headers $NbxGetHeaders -Method Get).results
+    $RequestUrl = "$Global:NbxUrl/api/dcim/devices/?name=$DeviceName&limit=1000"
+    return (Invoke-RestMethod -Uri $RequestUrl -Headers $NbxGetHeaders -Method Get).results
 
 }
 
+function Get-NbxSite {
+    [CmdletBinding()]
+    param (
+        [Parameter(
+            Mandatory = $true,
+            Position = 0
+        )]
+        [string]$SiteName
+    )
+
+    Test-NetboxConnection
+    $RequestUrl = "$Global:NbxUrl/api/dcim/sites/?limit=1000&name=$SiteName"
+    return (Invoke-RestMethod -Uri $RequestUrl -Headers $NbxGetHeaders -Method Get).results
+}
+
+
+
+function Get-NbxVlan {
+    [CmdletBinding()]
+    param (
+        [Parameter(
+            Mandatory = $true,
+            Position = 0
+        )]
+        [string]$VlanId,
+
+        [Parameter(
+            Mandatory = $false,
+            Position = 1
+        )]
+        [string]$SiteName
+    )
+
+    Test-NetboxConnection
+    $RequestUrl = "$NbxUrl/api/ipam/vlans/?vid=$VlanId"
+    if ($SiteName) {
+        $RequestUrl += "&site_id=$((Get-NbxSite -SiteName $SiteName).id)"
+    }
+    return (Invoke-RestMethod -Uri $RequestUrl -Headers $NbxGetHeaders -Method Get).results
+}
 
 function Get-NbxIPAddress {
     [CmdletBinding()]
@@ -89,7 +141,8 @@ function Get-NbxIPAddress {
     )
 
     Test-NetboxConnection
-    return (Invoke-RestMethod -Uri "$Global:NbxUrl/api/ipam/ip-addresses/?address=$IPAddress&limit=1000" -Headers $NbxGetHeaders -Method Get).results
+    $RequestUrl = "$Global:NbxUrl/api/ipam/ip-addresses/?limit=1000&address=$IPAddress"
+    return (Invoke-RestMethod -Uri $RequestUrl -Headers $NbxGetHeaders -Method Get).results
 
 }
 #endregion
@@ -272,6 +325,165 @@ function New-NbxInterface {
         type = $InterfaceType
     } | ConvertTo-Json -Depth 5) | Out-Null
     Get-NbxInterface -DeviceName $DeviceName | Where-Object { $PSItem.name -eq $InterfaceName }
+}
+
+function New-NbxIPAddress {
+    [CmdletBinding()]
+    param (
+        [Parameter(
+            Mandatory = $true,
+            Position = 0
+        )]
+        [string]$IPAddress,
+
+        [Parameter(
+            Mandatory = $false,
+            Position = 1
+        )]
+        [string]$DNSName,
+
+        [Parameter(
+            Mandatory = $false,
+            Position = 2
+        )]
+        [string]$DeviceName,
+
+        [Parameter(
+            Mandatory = $false,
+            Position = 2
+        )]
+        [string]$InterfaceName,
+
+        [switch]$Force
+    )
+    Test-NetboxConnection
+
+    try {
+        $IPAddr = [ipaddress]$IPAddress.Split('/')[0]
+    }
+    catch {
+        throw
+    }
+
+    [int]$IPMask = $IPAddress.Split('/')[1]
+    if (!$IPMask) {
+        throw "IP address mask is not specified in '$IPAddress'."
+    }
+    if (($IPMask -lt 0) -or ($IPMask -gt 32)) {
+        throw "IP address mask '$IPMask' is out of valid range"
+    }
+
+    $NbxIPAddress = Get-NbxIPAddress -IPAddress $IPAddr
+    if ($NbxIPAddress) {
+        Write-Warning "IP address '$IPAddress' already exists in Netbox. "
+        if (!$Force) {
+            return $NbxIPAddress
+        }
+    }
+
+    $CreateRequest = @{
+        address = $IPAddress
+        dns_name = $DNSName
+        status = "active"
+    }
+
+    if (!($DeviceName -and $InterfaceName) -and ($DeviceName -or $InterfaceName)) {
+        throw "Both DeviceName and InterfaceName parameters must be specified or not at all."
+    }
+
+    if ($DeviceName -and $InterfaceName) {
+        $Device = Get-NbxDevice -DeviceName $DeviceName
+        if (!$Device) {
+            throw "Device '$DeviceName' not found."
+        }
+
+        $Interface = Get-NbxInterface -DeviceName $DeviceName | Where-Object { $PSItem.name -eq $InterfaceName }
+        if (!$Interface) {
+            throw "Interface '$InterfaceName' not found on device '$DeviceName'."
+        }
+
+        $CreateRequest.assigned_object_type = "dcim.interface"
+        $CreateRequest.assigned_object_id = $Interface.id
+    }
+
+    if (!$NbxIPAddress) {
+        Invoke-RestMethod -Method Post -Uri "$Global:NbxUrl/api/ipam/ip-addresses/" -Headers $NbxPostHeaders -Body ($CreateRequest | ConvertTo-Json -Depth 5)
+    }
+    else {
+        [void](Invoke-RestMethod -Method Patch -Uri "$Global:NbxUrl/api/ipam/ip-addresses/$($NbxIPAddress.id)/" -Headers $NbxPostHeaders -Body ($CreateRequest | ConvertTo-Json -Depth 5))
+    }
+    $NbxIPAddress = Get-NbxIPAddress -IPAddress $IPAddress
+    return $NbxIPAddress
+
+}
+
+
+function New-NbxVlan {
+    param (
+        # Vlan ID
+        [Parameter(
+            Mandatory = $true,
+            Position = 0
+        )]
+        [ValidateRange(1,4094)]
+        [int]$VlanId,
+
+        # Vlan Name
+        [Parameter(
+            Mandatory = $true,
+            Position = 1
+        )]
+        [string]$Name,
+
+        # Vlan site
+        [Parameter(
+            Mandatory = $true,
+            Position = 2
+        )]
+        [string]$SiteName,
+
+        # Vlan site
+        [Parameter(
+            Mandatory = $true,
+            Position = 3
+        )]
+        [string[]]$TerminationDeviceName,
+
+        [switch]$Force
+    )
+
+    Test-NetboxConnection
+    $Vlan = Get-NbxVlan -VlanId $VlanId -SiteName $SiteName
+
+    if ($Vlan) {
+        Write-Warning "Vlan $VlanId exists in site $SiteName."
+        if (!$Force) {
+            return $Vlan
+        }
+    }
+
+    $TerminationDevices = @()
+    foreach ($DeviceName in $TerminationDeviceName) {
+        $TerminationDevices += Get-NbxDevice $DeviceName
+    }
+
+    $CreateRequest = @{
+        vid = $VlanId
+        name = $Name
+        site = (Get-NbxSite $SiteName).id
+        custom_fields = @{
+            vlan_termination_device = $TerminationDevices.id
+        }
+    }
+
+    if (!$Vlan) {
+        Invoke-RestMethod -Method Post -Uri "$Global:NbxUrl/api/ipam/vlans/" -Headers $NbxPostHeaders -Body ($CreateRequest | ConvertTo-Json -Depth 5) -AllowInsecureRedirect
+    }
+    else {
+        [void](Invoke-RestMethod -Method Patch -Uri "$Global:NbxUrl/api/ipam/vlans/$($Vlan.id)/" -Headers $NbxPostHeaders -Body ($CreateRequest | ConvertTo-Json -Depth 5))
+    }
+    $Vlan = Get-NbxVlan -VlanId $VlanId -SiteName $SiteName
+    return $Vlan
 }
 
 #endregion
