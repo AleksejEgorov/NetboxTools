@@ -313,7 +313,7 @@ function New-NbxInterface {
 
     $Device = Get-NbxDevice -DeviceName $DeviceName
 
-    if (!$Device -eq 0) {
+    if (!$Device) {
         Write-Error "Device '$DeviceName' not found."
         return
     }
