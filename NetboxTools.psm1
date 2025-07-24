@@ -321,7 +321,7 @@ function New-NbxInterface {
 
     Invoke-RestMethod -Method Post -Uri "$Global:NbxUrl/api/dcim/interfaces/" -Headers $NbxPostHeaders -Body (@{
         name = $InterfaceName
-        device = $Device.results[0].id
+        device = $Device[0].id
         type = $InterfaceType
     } | ConvertTo-Json -Depth 5) | Out-Null
     Get-NbxInterface -DeviceName $DeviceName | Where-Object { $PSItem.name -eq $InterfaceName }
