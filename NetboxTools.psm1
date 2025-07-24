@@ -1,3 +1,9 @@
+if ($PSVersionTable.PSVersion -ge 6) {
+    $PSDefaultParameterValues = @{
+        'Invoke-RestMethod:AllowInsecureRedirect' = $true
+    }
+}
+
 function Connect-Netbox {
     param (
         # Parameter help description
@@ -477,7 +483,7 @@ function New-NbxVlan {
     }
 
     if (!$Vlan) {
-        Invoke-RestMethod -Method Post -Uri "$Global:NbxUrl/api/ipam/vlans/" -Headers $NbxPostHeaders -Body ($CreateRequest | ConvertTo-Json -Depth 5) -AllowInsecureRedirect
+        Invoke-RestMethod -Method Post -Uri "$Global:NbxUrl/api/ipam/vlans/" -Headers $NbxPostHeaders -Body ($CreateRequest | ConvertTo-Json -Depth 5)
     }
     else {
         [void](Invoke-RestMethod -Method Patch -Uri "$Global:NbxUrl/api/ipam/vlans/$($Vlan.id)/" -Headers $NbxPostHeaders -Body ($CreateRequest | ConvertTo-Json -Depth 5))
