@@ -111,6 +111,21 @@ function Get-NbxSite {
 }
 
 
+function Get-NbxVirtualChassis {
+    [CmdletBinding()]
+    param (
+        [Parameter(
+            Mandatory = $true,
+            Position = 0
+        )]
+        [string]$Name
+    )
+
+    Test-NetboxConnection
+    $RequestUrl = "$Global:NbxUrl/api/dcim/virtual-chassis/?limit=1000&name=$Name"
+    return (Invoke-RestMethod -Uri $RequestUrl -Headers $NbxGetHeaders -Method Get).results
+}
+
 
 function Get-NbxVlan {
     [CmdletBinding()]
