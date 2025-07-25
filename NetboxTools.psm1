@@ -1,4 +1,4 @@
-if ($PSVersionTable.PSVersion -ge 6) {
+if ($PSVersionTable.PSVersion -ge 6.0.0.0) {
     $PSDefaultParameterValues = @{
         'Invoke-RestMethod:AllowInsecureRedirect' = $true
     }
