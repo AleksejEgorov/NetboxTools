@@ -95,6 +95,40 @@ function Get-NbxDevice {
 
 }
 
+
+function Get-NbxDeviceType {
+    [CmdletBinding()]
+    param (
+        [Parameter(
+            Mandatory = $true,
+            Position = 0
+        )]
+        [string]$Model
+    )
+
+    Test-NetboxConnection
+    $RequestUrl = "$Global:NbxUrl/api/dcim/device-types/?model=$Model&limit=1000"
+    return (Invoke-RestMethod -Uri $RequestUrl -Headers $NbxGetHeaders -Method Get).results
+
+}
+
+function Get-NbxDeviceRole {
+    [CmdletBinding()]
+    param (
+        [Parameter(
+            Mandatory = $true,
+            Position = 0
+        )]
+        [string]$RoleName
+    )
+
+    Test-NetboxConnection
+    $RequestUrl = "$Global:NbxUrl/api/dcim/device-roles/?name=$RoleName&limit=1000"
+    return (Invoke-RestMethod -Uri $RequestUrl -Headers $NbxGetHeaders -Method Get).results
+
+}
+
+
 function Get-NbxSite {
     [CmdletBinding()]
     param (
@@ -169,6 +203,81 @@ function Get-NbxIPAddress {
 #endregion
 
 #region New
+function New-NbxDevice {
+    [CmdletBinding()]
+    [CmdletBinding()]
+    param (
+        # Device name
+        [Parameter(
+            Mandatory = $true,
+            Position = 0
+        )]
+        [string]$DeviceName,
+
+        # Serial nubber
+        [Parameter(
+            Mandatory = $false,
+            Position = 1
+        )]
+        [string]$SerialNumber,
+
+        # Model
+        [Parameter(
+            Mandatory = $true, 
+            Position = 2
+        )]
+        [string]$Model,
+
+        # SiteName
+        [Parameter(
+            Mandatory = $true,
+            Position = 3
+        )]
+        [string]$SiteName,
+
+        # SiteName
+        [Parameter(
+            Mandatory = $true,
+            Position = 4
+        )]
+        [string]$RoleName,
+
+        [Parameter(
+            Mandatory = $true,
+            Position = 5
+        )]
+        [ValidateSet('radius', 'local', 'tacacs', 'none')]
+        [string]$AuthMechanism
+
+    )
+
+    
+    $Device = Get-NbxDevice $DeviceName
+    if ($Device) {
+        Write-Warning "Device $DeviceName exists in netbox with s/n: $($Device.serial)."
+        return $Device
+    }
+
+    $DeviceType = Get-NbxDeviceType -Model $Model
+    $DeviceRole = Get-NbxDeviceRole -RoleName $RoleName
+    $DeviceSite = Get-NbxSite -SiteName $SiteName
+
+    Invoke-RestMethod -Method Post -Uri "$Global:NbxUrl/api/dcim/devices/" -Headers $NbxPostHeaders -Body (@{
+        name = $DeviceName
+        device_type = $DeviceType.id
+        serial = $SerialNumber
+        site = $DeviceSite.id
+        role = $DeviceRole.id
+        custom_fields = @{
+            auth_mechanism = $AuthMechanism
+        }
+    } | ConvertTo-Json -Depth 5) | Out-Null
+    $Device = Get-NbxDevice -DeviceName $DeviceName
+    return $Device
+
+}
+
+
 function New-NbxInterface {
     [CmdletBinding()]
     param (
