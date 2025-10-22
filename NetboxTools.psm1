@@ -97,19 +97,21 @@ function Get-NbxDevice {
 
 }
 
-
 function Get-NbxDeviceType {
     [CmdletBinding()]
     param (
         [Parameter(
-            Mandatory = $true,
+            Mandatory = $false,
             Position = 0
         )]
         [string]$Model
     )
 
     Test-NetboxConnection
-    $RequestUrl = "$Global:NbxUrl/api/dcim/device-types/?model=$Model&limit=1000"
+    $RequestUrl = "$Global:NbxUrl/api/dcim/device-types/?limit=1000"
+    if ($Model) {
+        $RequestUrl += "&model=$Model"
+    }
     Write-Verbose "GET $RequestUrl"
     return (Invoke-RestMethod -Uri $RequestUrl -Headers $NbxGetHeaders -Method Get).results
 
@@ -119,14 +121,17 @@ function Get-NbxDeviceRole {
     [CmdletBinding()]
     param (
         [Parameter(
-            Mandatory = $true,
+            Mandatory = $false,
             Position = 0
         )]
         [string]$RoleName
     )
 
     Test-NetboxConnection
-    $RequestUrl = "$Global:NbxUrl/api/dcim/device-roles/?name=$RoleName&limit=1000"
+    $RequestUrl = "$Global:NbxUrl/api/dcim/device-roles/?limit=1000"
+    if ($RoleName) {
+        $RequestUrl += "&name=$RoleName"
+    }
     Write-Verbose "GET $RequestUrl"
     return (Invoke-RestMethod -Uri $RequestUrl -Headers $NbxGetHeaders -Method Get).results
 
@@ -137,14 +142,17 @@ function Get-NbxSite {
     [CmdletBinding()]
     param (
         [Parameter(
-            Mandatory = $true,
+            Mandatory = $false,
             Position = 0
         )]
         [string]$SiteName
     )
 
     Test-NetboxConnection
-    $RequestUrl = "$Global:NbxUrl/api/dcim/sites/?limit=1000&name=$SiteName"
+    $RequestUrl = "$Global:NbxUrl/api/dcim/sites/?limit=1000"
+    if ($SiteName) {
+        $RequestUrl += "&name=$SiteName"
+    }
     Write-Verbose "GET $RequestUrl"
     return (Invoke-RestMethod -Uri $RequestUrl -Headers $NbxGetHeaders -Method Get).results
 }
@@ -154,14 +162,17 @@ function Get-NbxVirtualChassis {
     [CmdletBinding()]
     param (
         [Parameter(
-            Mandatory = $true,
+            Mandatory = $false,
             Position = 0
         )]
         [string]$Name
     )
 
     Test-NetboxConnection
-    $RequestUrl = "$Global:NbxUrl/api/dcim/virtual-chassis/?limit=1000&name=$Name"
+    $RequestUrl = "$Global:NbxUrl/api/dcim/virtual-chassis/?limit=1000"
+    if ($Name) {
+        $RequestUrl += "&name=$Name"
+    }
     Write-Verbose "GET $RequestUrl"
     return (Invoke-RestMethod -Uri $RequestUrl -Headers $NbxGetHeaders -Method Get).results
 }
@@ -171,7 +182,7 @@ function Get-NbxVlan {
     [CmdletBinding()]
     param (
         [Parameter(
-            Mandatory = $true,
+            Mandatory = $false,
             Position = 0
         )]
         [string]$VlanId,
@@ -184,7 +195,10 @@ function Get-NbxVlan {
     )
 
     Test-NetboxConnection
-    $RequestUrl = "$NbxUrl/api/ipam/vlans/?vid=$VlanId"
+    $RequestUrl = "$NbxUrl/api/ipam/vlans/?limit=1000"
+    if ($VlanId) {
+        $RequestUrl += "&vid=$VlanId"
+    }
     if ($SiteName) {
         $RequestUrl += "&site_id=$((Get-NbxSite -SiteName $SiteName).id)"
     }
@@ -196,14 +210,17 @@ function Get-NbxPrefix {
     [CmdletBinding()]
     param (
         [Parameter(
-            Mandatory = $true,
+            Mandatory = $false,
             Position = 0
         )]
         [string]$CIDR
     )
 
     Test-NetboxConnection
-    $RequestUrl = "$NbxUrl/api/ipam/prefixes/?prefix=$($CIDR.Replace('/','%2F'))"
+    $RequestUrl = "$NbxUrl/api/ipam/prefixes/?limit=1000"
+    if ($CIDR) {
+        $RequestUrl += "&prefix=$($CIDR.Replace('/','%2F'))"
+    }
     Write-Verbose $RequestUrl
     return (Invoke-RestMethod -Uri $RequestUrl -Headers $NbxGetHeaders -Method Get).results
 }
@@ -224,15 +241,12 @@ function Get-NbxVlanGroup {
     )
 
     Test-NetboxConnection
-    $RequestUrl = "$NbxUrl/api/ipam/vlan-groups/?"
+    $RequestUrl = "$NbxUrl/api/ipam/vlan-groups/?limit=1000"
     if ($Name) {
-        $RequestUrl += "name=$Name"
+        $RequestUrl += "&name=$Name"
     }
     if ($SiteName) {
-        if ($Name) {
-            $RequestUrl += '&'
-        }
-        $RequestUrl += "site=$((Get-NbxSite -SiteName $SiteName).id)"
+        $RequestUrl += "&site=$((Get-NbxSite -SiteName $SiteName).id)"
     }
     Write-Verbose "GET $RequestUrl"
     return (Invoke-RestMethod -Uri $RequestUrl -Headers $NbxGetHeaders -Method Get).results
@@ -249,7 +263,11 @@ function Get-NbxIPAddress {
     )
 
     Test-NetboxConnection
-    $RequestUrl = "$Global:NbxUrl/api/ipam/ip-addresses/?limit=1000&address=$IPAddress"
+    $RequestUrl = "$Global:NbxUrl/api/ipam/ip-addresses/?limit=1000"
+
+    if ($IPAddress) {
+        $RequestUrl += "&address=$IPAddress"
+    }
     Write-Verbose "GET $RequestUrl"
     return (Invoke-RestMethod -Uri $RequestUrl -Headers $NbxGetHeaders -Method Get).results
 
@@ -614,9 +632,11 @@ function New-NbxIPAddress {
     }
 
     if (!$NbxIPAddress) {
+        Write-Verbose "POST`n$($CreateRequest | ConvertTo-Json -Depth 5)"
         Invoke-RestMethod -Method Post -Uri "$Global:NbxUrl/api/ipam/ip-addresses/" -Headers $NbxPostHeaders -Body ($CreateRequest | ConvertTo-Json -Depth 5)
     }
     else {
+        Write-Verbose "PATCH`n$($CreateRequest | ConvertTo-Json -Depth 5)"
         [void](Invoke-RestMethod -Method Patch -Uri "$Global:NbxUrl/api/ipam/ip-addresses/$($NbxIPAddress.id)/" -Headers $NbxPostHeaders -Body ($CreateRequest | ConvertTo-Json -Depth 5))
     }
     $NbxIPAddress = Get-NbxIPAddress -IPAddress $IPAddress
