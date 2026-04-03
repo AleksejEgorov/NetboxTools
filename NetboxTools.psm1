@@ -274,7 +274,7 @@ function Get-NbxIPAddress {
 }
 
 
-function Get-NbxFHRPGroup {
+function Get-NbxFhrpGroup {
     [CmdletBinding()]
     param (
         [Parameter(
@@ -283,7 +283,8 @@ function Get-NbxFHRPGroup {
         )]
         [string]$IPAddress,
 
-        [int]$GroupId
+        [int]$GroupId,
+        [string]$Name
     )
 
 
@@ -296,6 +297,9 @@ function Get-NbxFHRPGroup {
     }
     if ($GroupId) {
         $RequestUrl += "&group_id=$GroupId"
+    }
+    if ($Name) {
+        $RequestUrl += "&name=$Name"
     }
 
     Write-Verbose "GET $RequestUrl"
@@ -583,7 +587,9 @@ function New-NbxInterface {
 }
 
 function New-NbxIPAddress {
-    [CmdletBinding()]
+    [CmdletBinding(
+        DefaultParameterSetName = 'Device'
+    )]
     param (
         [Parameter(
             Mandatory = $true,
@@ -599,15 +605,24 @@ function New-NbxIPAddress {
 
         [Parameter(
             Mandatory = $false,
+            ParameterSetName = 'Device',
             Position = 2
         )]
         [string]$DeviceName,
 
         [Parameter(
             Mandatory = $false,
-            Position = 2
+            ParameterSetName = 'Device',
+            Position = 3
         )]
         [string]$InterfaceName,
+
+        [Parameter(
+            Mandatory = $false,
+            ParameterSetName = 'FHRP',
+            Position = 2
+        )]
+        [string]$FhrpName,
 
         [switch]$Force
     )
@@ -661,6 +676,15 @@ function New-NbxIPAddress {
         $CreateRequest.assigned_object_id = $Interface.id
     }
 
+    elseif ($FhrpName) {
+        $FhrpGroup = Get-NbxFhrpGroup -Name $FhrpName
+        if (!$FhrpGroup) {
+            throw "FHRP group '$FhrpName' not found."
+        }
+        $CreateRequest.assigned_object_type = "ipam.fhrpgroup"
+        $CreateRequest.assigned_object_id = $FhrpGroup.id
+    }
+
     if (!$NbxIPAddress) {
         Write-Verbose "POST`n$($CreateRequest | ConvertTo-Json -Depth 5)"
         Invoke-RestMethod -Method Post -Uri "$Global:NbxUrl/api/ipam/ip-addresses/" -Headers $NbxPostHeaders -Body ($CreateRequest | ConvertTo-Json -Depth 5)
@@ -674,6 +698,70 @@ function New-NbxIPAddress {
 
 }
 
+function New-NbxFhrpGroup {
+    [CmdletBinding()]
+    param (
+        [Parameter(
+            Mandatory = $true,
+            Position = 0
+        )]
+        [ValidateSet(
+            'vrrp2',
+            'vrrp3',
+            'carp',
+            'clusterxl',
+            "hsrp",
+            "glbp",
+            "other"
+        )]
+        [string]$Protocol,
+
+        [Parameter(
+            Mandatory = $true,
+            Position = 1
+        )]
+        [ValidateRange(0,32767)]
+        [int]$GroupId,
+
+        [Parameter(
+            Mandatory = $true,
+            Position = 2
+        )]
+        [string]$Name,
+
+        [Parameter(
+            Mandatory = $false,
+            Position = 3
+        )]
+        [string]$IPAddress
+
+    )
+
+    Test-NetboxConnection
+
+    $CreateRequest = @{
+        name = $Name
+        protocol = $Protocol
+        group_id = $GroupId
+    }
+
+    $FhrpGroup = Get-NbxFhrpGroup -GroupId $GroupId -Name $Name
+    if (!$FhrpGroup) {
+        Write-Verbose "POST`n$($CreateRequest | ConvertTo-Json -Depth 5)"
+        [void](Invoke-RestMethod -Method Post -Uri "$Global:NbxUrl/api/ipam/fhrp-groups/" -Headers $NbxPostHeaders -Body ($CreateRequest | ConvertTo-Json -Depth 5))
+    }
+    else {
+        Write-Verbose "PATCH`n$($CreateRequest | ConvertTo-Json -Depth 5)"
+        [void](Invoke-RestMethod -Method Patch -Uri "$Global:NbxUrl/api/ipam/fhrp-groups/$($FhrpGroup.id)/" -Headers $NbxPostHeaders -Body ($CreateRequest | ConvertTo-Json -Depth 5))
+    }
+
+    if ($IPAddress) {
+        [void](New-NbxIPAddress -IPAddress $IPAddress -FhrpName $Name -Force)
+    }
+
+    $FhrpGroup = Get-NbxFhrpGroup -GroupId $GroupId -Name $Name
+    return $FhrpGroup
+}
 
 function New-NbxVlan {
     param (
