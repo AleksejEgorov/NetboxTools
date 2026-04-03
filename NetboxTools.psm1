@@ -274,6 +274,36 @@ function Get-NbxIPAddress {
 }
 
 
+function Get-NbxFHRPGroup {
+    [CmdletBinding()]
+    param (
+        [Parameter(
+            Mandatory = $false,
+            Position = 0
+        )]
+        [string]$IPAddress,
+
+        [int]$GroupId
+    )
+
+
+
+    Test-NetboxConnection
+    $RequestUrl = "$Global:NbxUrl/api/ipam/fhrp-groups/?limit=1000"
+
+    if ($IPAddress) {
+        $RequestUrl += "&related_ip=$((Get-NbxIPAddress -IPAddress $IPAddress).id)"
+    }
+    if ($GroupId) {
+        $RequestUrl += "&group_id=$GroupId"
+    }
+
+    Write-Verbose "GET $RequestUrl"
+    return (Invoke-RestMethod -Uri $RequestUrl -Headers $NbxGetHeaders -Method Get).results
+
+}
+
+
 function Get-NbxIpamRole {
     [CmdletBinding()]
     param (
