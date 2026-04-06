@@ -959,4 +959,62 @@ function Set-NbxInterfacePrimaryMac {
 
     Invoke-RestMethod -Method Patch -Uri "$Global:NbxUrl/api/dcim/interfaces/$($Interface.id)/" -Headers $NbxPostHeaders -Body (@{ primary_mac_address = $mac.id } | ConvertTo-Json -Depth 5)
 }
+
+function Set-NbxInterfaceFhrpGroup {
+    [CmdletBinding()]
+    param (
+        [Parameter(
+            Mandatory = $true,
+            Position = 0
+        )]
+        [string]$DeviceName,
+
+        [Parameter(
+            Mandatory = $true,
+            Position = 1
+        )]
+        [string]$InterfaceName,
+
+        [Parameter(
+            Mandatory = $true,
+            Position = 2
+        )]
+        [string]$FhrpGroupName,
+
+        [Parameter(
+            Mandatory = $false
+        )]
+        [ValidateRange(0,255)]
+        [int]$Priority = 128
+    )
+
+    Test-NetboxConnection
+
+    $Interface = Get-NbxInterface -DeviceName $DeviceName | Where-Object { $PSItem.name -eq $InterfaceName }
+
+    if (!$Interface) {
+        throw "Interface '$InterfaceName' not found on device '$DeviceName'."
+    }
+
+    $FhrpGroup = Get-NbxFhrpGroup -Name $FhrpGroupName
+
+    if (!$FhrpGroup) {
+        throw "FHRP group '$FhrpGroupName' not found."
+    }
+
+    $CreateRequest = @{
+        group = $FhrpGroup.id
+        interface_type = "dcim.interface"
+        interface_id = $Interface.id
+        priority = $Priority
+    }
+
+    $Assignment = (Invoke-RestMethod -Uri "$Global:NbxUrl/api/ipam/fhrp-group-assignments/?interface_id=$($Interface.id)&group_id=$($FhrpGroup.id)" -Headers $NbxGetHeaders -Method Get).results
+    if ($Assinment) {
+        return $Assignment
+    }
+
+    Invoke-RestMethod -Method Post -Uri "$Global:NbxUrl/api/ipam/fhrp-group-assignments/" -Headers $NbxPostHeaders -Body ($CreateRequest | ConvertTo-Json -Depth 5)
+
+}
 #endregion
