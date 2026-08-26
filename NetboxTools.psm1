@@ -28,7 +28,7 @@ function Connect-Netbox {
     }
 
     $Global:NbxPostHeaders = @{
-        Authorization = "Token $Token"
+        Authorization = "Bearer $Token"
         'Content-Type' = 'application/json'
     }
 
@@ -84,14 +84,17 @@ function Get-NbxDevice {
     [CmdletBinding()]
     param (
         [Parameter(
-            Mandatory = $true,
+            Mandatory = $false,
             Position = 0
         )]
         [string]$DeviceName
     )
 
     Test-NetboxConnection
-    $RequestUrl = "$Global:NbxUrl/api/dcim/devices/?name=$DeviceName&limit=1000"
+    $RequestUrl = "$Global:NbxUrl/api/dcim/devices/?limit=1000"
+    if ($DeviceName) {
+        $RequestUrl += "&name=$DeviceName"
+    }
     Write-Verbose "GET $RequestUrl"
     return (Invoke-RestMethod -Uri $RequestUrl -Headers $NbxGetHeaders -Method Get).results
 
