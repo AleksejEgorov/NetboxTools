@@ -34,7 +34,7 @@ function Connect-Netbox {
 
 }
 
-
+#region Helpers
 function Test-NetboxConnection {
     [CmdletBinding()]
     param ()
@@ -51,7 +51,7 @@ function Test-NetboxConnection {
     }
 }
 
-# Helpers
+
 function Get-NetboxObject {
     # For cyrillic decoding
     [CmdletBinding()]
@@ -125,6 +125,8 @@ function Set-NetboxObject {
     [void](Invoke-RestMethod -Method $Method -Uri $Uri -Headers $Headers -Body ([System.Text.Encoding]::UTF8.GetBytes($Body)))
     return
 }
+
+#endregion
 
 #region Get
 function Get-NbxInterface {
@@ -269,7 +271,6 @@ function Get-NbxVlan {
         [string]$SiteName
     )
 
-    Test-NetboxConnection
     $RequestUrl = "$NbxUrl/api/ipam/vlans/?limit=1000"
     if ($VlanId) {
         $RequestUrl += "&vid=$VlanId"
@@ -331,10 +332,15 @@ function Get-NbxIPAddress {
     [CmdletBinding()]
     param (
         [Parameter(
-            Mandatory = $true,
+            Mandatory = $false,
             Position = 0
         )]
-        [string]$IPAddress
+        [string]$IPAddress,
+
+        [Parameter(
+            Mandatory = $false
+        )]
+        [string]$Prefix
     )
 
     Test-NetboxConnection
@@ -342,6 +348,9 @@ function Get-NbxIPAddress {
 
     if ($IPAddress) {
         $RequestUrl += "&address=$IPAddress"
+    }
+    if ($Prefix) {
+        $RequestUrl += "&parent=$($Prefix.Replace('/','%2F'))"
     }
     Write-Verbose "GET $RequestUrl"
     return (Get-NetboxObject -Uri $RequestUrl).results
@@ -715,6 +724,11 @@ function New-NbxIPAddress {
         )]
         [string]$FhrpName,
 
+        [Parameter(
+            Mandatory = $false
+        )]
+        [hashtable]$CustomFields,
+
         [switch]$Force
     )
     Test-NetboxConnection
@@ -747,6 +761,7 @@ function New-NbxIPAddress {
         dns_name = $DNSName
         status = $Status
         description = $Description
+        custom_fields = $CustomFields
     }
 
     if (!($DeviceName -and $InterfaceName) -and ($DeviceName -or $InterfaceName)) {
