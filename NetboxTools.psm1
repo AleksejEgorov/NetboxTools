@@ -23,7 +23,7 @@ function Connect-Netbox {
     $Global:NbxUrl = $NetboxUrl
     $Global:NbxToken = $Token
     $Global:NbxGetHeaders = @{
-        Authorization = "Token $Token"
+        Authorization = "Bearer $Token"
         Accept = "application/json; indent=4; charset=utf-8"
     }
 
@@ -33,6 +33,7 @@ function Connect-Netbox {
     }
 
 }
+
 
 function Test-NetboxConnection {
     [CmdletBinding()]
@@ -51,6 +52,33 @@ function Test-NetboxConnection {
 }
 
 #region Get
+function Get-NbxObject {
+    # For cyrillic decoding
+    [CmdletBinding()]
+    param (
+        # Object URL
+        [Parameter(
+            Mandatory = $true,
+            Position = 0
+        )]
+        [Alias('URL')]
+        [string]$Uri,
+
+        # Headers
+        [Parameter(
+            Mandatory = $false
+        )]
+        [hashtable]$Headers = $NbxGetHeaders
+    )
+
+    Test-NetboxConnection
+    return (
+        [System.IO.StreamReader]::new(
+            (Invoke-WebRequest -Uri $Uri -Method Get -Headers $Headers -UseBasicParsing).RawContentStream,
+            [System.Text.Encoding]::UTF8
+        )
+    ).ReadToEnd() | ConvertFrom-Json
+}
 
 function Get-NbxInterface {
     [CmdletBinding()]
@@ -69,13 +97,12 @@ function Get-NbxInterface {
 
     )
 
-    Test-NetboxConnection
     $RequestUrl = "$Global:NbxUrl/api/dcim/interfaces/?limit=1000&device=$DeviceName"
     if ($InterfaceName) {
         $RequestUrl += "&name=$InterfaceName"
     }
     Write-Verbose "GET $RequestUrl"
-    return (Invoke-RestMethod -Uri $RequestUrl -Headers $NbxGetHeaders -Method Get).results
+    return (Get-NbxObject -Uri $RequestUrl).results
 
 }
 
@@ -96,7 +123,7 @@ function Get-NbxDevice {
         $RequestUrl += "&name=$DeviceName"
     }
     Write-Verbose "GET $RequestUrl"
-    return (Invoke-RestMethod -Uri $RequestUrl -Headers $NbxGetHeaders -Method Get).results
+    return (Get-NbxObject -Url).results
 
 }
 
@@ -116,7 +143,7 @@ function Get-NbxDeviceType {
         $RequestUrl += "&model=$Model"
     }
     Write-Verbose "GET $RequestUrl"
-    return (Invoke-RestMethod -Uri $RequestUrl -Headers $NbxGetHeaders -Method Get).results
+    return (Get-NbxObject -Uri $RequestUrl).results
 
 }
 
@@ -136,7 +163,7 @@ function Get-NbxDeviceRole {
         $RequestUrl += "&name=$RoleName"
     }
     Write-Verbose "GET $RequestUrl"
-    return (Invoke-RestMethod -Uri $RequestUrl -Headers $NbxGetHeaders -Method Get).results
+    return (Get-NbxObject -Uri $RequestUrl).results
 
 }
 
@@ -151,15 +178,13 @@ function Get-NbxSite {
         [string]$SiteName
     )
 
-    Test-NetboxConnection
     $RequestUrl = "$Global:NbxUrl/api/dcim/sites/?limit=1000"
     if ($SiteName) {
         $RequestUrl += "&name=$SiteName"
     }
     Write-Verbose "GET $RequestUrl"
-    return (Invoke-RestMethod -Uri $RequestUrl -Headers $NbxGetHeaders -Method Get).results
+    return (Get-NbxObject -Uri $RequestUrl).results
 }
-
 
 function Get-NbxVirtualChassis {
     [CmdletBinding()]
@@ -177,7 +202,7 @@ function Get-NbxVirtualChassis {
         $RequestUrl += "&name=$Name"
     }
     Write-Verbose "GET $RequestUrl"
-    return (Invoke-RestMethod -Uri $RequestUrl -Headers $NbxGetHeaders -Method Get).results
+    return (Get-NbxObject -Uri $RequestUrl).results
 }
 
 
@@ -206,7 +231,7 @@ function Get-NbxVlan {
         $RequestUrl += "&site_id=$((Get-NbxSite -SiteName $SiteName).id)"
     }
     Write-Verbose "GET $RequestUrl"
-    return (Invoke-RestMethod -Uri $RequestUrl -Headers $NbxGetHeaders -Method Get).results
+    return (Get-NbxObject -Uri $RequestUrl).results
 }
 
 function Get-NbxPrefix {
@@ -225,7 +250,7 @@ function Get-NbxPrefix {
         $RequestUrl += "&prefix=$($CIDR.Replace('/','%2F'))"
     }
     Write-Verbose $RequestUrl
-    return (Invoke-RestMethod -Uri $RequestUrl -Headers $NbxGetHeaders -Method Get).results
+    return (Get-NbxObject -Uri $RequestUrl).results
 }
 
 function Get-NbxVlanGroup {
@@ -252,7 +277,7 @@ function Get-NbxVlanGroup {
         $RequestUrl += "&site=$((Get-NbxSite -SiteName $SiteName).id)"
     }
     Write-Verbose "GET $RequestUrl"
-    return (Invoke-RestMethod -Uri $RequestUrl -Headers $NbxGetHeaders -Method Get).results
+    return (Get-NbxObject -Uri $RequestUrl).results
 }
 
 function Get-NbxIPAddress {
@@ -272,7 +297,7 @@ function Get-NbxIPAddress {
         $RequestUrl += "&address=$IPAddress"
     }
     Write-Verbose "GET $RequestUrl"
-    return (Invoke-RestMethod -Uri $RequestUrl -Headers $NbxGetHeaders -Method Get).results
+    return (Get-NbxObject -Uri $RequestUrl).results
 
 }
 
@@ -306,7 +331,7 @@ function Get-NbxFhrpGroup {
     }
 
     Write-Verbose "GET $RequestUrl"
-    return (Invoke-RestMethod -Uri $RequestUrl -Headers $NbxGetHeaders -Method Get).results
+    return (Get-NbxObject -Uri $RequestUrl).results
 
 }
 
@@ -327,7 +352,7 @@ function Get-NbxIpamRole {
         $RequestUrl += "&name=$Name"
     }
     Write-Verbose "GET $RequestUrl"
-    return (Invoke-RestMethod -Uri $RequestUrl -Headers $NbxGetHeaders -Method Get).results
+    return (Get-NbxObject -Uri $RequestUrl).results
 
 }
 
@@ -607,6 +632,18 @@ function New-NbxIPAddress {
         [string]$DNSName,
 
         [Parameter(
+            Mandatory = $false
+        )]
+        [ValidateSet(
+            'active',
+            'reserved',
+            'deprecated',
+            'dhcp',
+            'slaac'
+        )]
+        [string]$Status = 'active',
+
+        [Parameter(
             Mandatory = $false,
             ParameterSetName = 'Device',
             Position = 2
@@ -657,7 +694,7 @@ function New-NbxIPAddress {
     $CreateRequest = @{
         address = $IPAddress
         dns_name = $DNSName
-        status = "active"
+        status = $Status
     }
 
     if (!($DeviceName -and $InterfaceName) -and ($DeviceName -or $InterfaceName)) {
@@ -945,7 +982,7 @@ function Set-NbxInterfacePrimaryMac {
         return
     }
 
-    $mac = Invoke-RestMethod -Uri "$Global:NbxUrl/api/dcim/mac-addresses/?mac_address=$MacAddress&assigned_object_id=$($Interface.id)" -Headers $NbxGetHeaders -Method Get
+    $mac = Get-NbxObject -Uri "$Global:NbxUrl/api/dcim/mac-addresses/?mac_address=$MacAddress&assigned_object_id=$($Interface.id)"
     if ($mac.results.Count -eq 0) {
         Write-Verbose ($NbxPostHeaders | ConvertTo-Json -Depth 5)
         $MacBody = @{
@@ -1012,7 +1049,7 @@ function Set-NbxInterfaceFhrpGroup {
         priority = $Priority
     }
 
-    $Assignment = (Invoke-RestMethod -Uri "$Global:NbxUrl/api/ipam/fhrp-group-assignments/?interface_id=$($Interface.id)&group_id=$($FhrpGroup.id)" -Headers $NbxGetHeaders -Method Get).results
+    $Assignment = (Get-NbxObject -Uri "$Global:NbxUrl/api/ipam/fhrp-group-assignments/?interface_id=$($Interface.id)&group_id=$($FhrpGroup.id)").results
     if ($Assinment) {
         return $Assignment
     }
