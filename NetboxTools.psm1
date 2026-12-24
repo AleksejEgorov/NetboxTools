@@ -51,8 +51,8 @@ function Test-NetboxConnection {
     }
 }
 
-#region Get
-function Get-NbxObject {
+# Helpers
+function Get-NetboxObject {
     # For cyrillic decoding
     [CmdletBinding()]
     param (
@@ -80,6 +80,53 @@ function Get-NbxObject {
     ).ReadToEnd() | ConvertFrom-Json
 }
 
+function Set-NetboxObject {
+    # For cyrillic decoding
+    [CmdletBinding()]
+    param (
+        # Object URL
+        [Parameter(
+            Mandatory = $true,
+            Position = 0
+        )]
+        [Alias('URL')]
+        [string]$Uri,
+
+        [Parameter(
+            Mandatory = $true,
+            Position = 1
+        )]
+        [ValidateSet('Post','Patch')]
+        [string]$Method,
+
+        [Parameter(
+            Mandatory = $true,
+            Position = 2
+        )]
+        [psobject]$Body,
+
+        # Headers
+        [Parameter(
+            Mandatory = $false
+        )]
+        [hashtable]$Headers = $NbxPostHeaders
+    )
+
+    Test-NetboxConnection
+
+    if ($Body -is [hashtable]) {
+        $Body = $Body | ConvertTo-Json -Depth 5
+    }
+    elseif ($Body -is [string]) {}
+    else {
+        throw 'Unsupported body type: must be string or hashtable.'
+    }
+
+    [void](Invoke-RestMethod -Method $Method -Uri $Uri -Headers $Headers -Body ([System.Text.Encoding]::UTF8.GetBytes($Body)))
+    return
+}
+
+#region Get
 function Get-NbxInterface {
     [CmdletBinding()]
     param (
@@ -102,7 +149,7 @@ function Get-NbxInterface {
         $RequestUrl += "&name=$InterfaceName"
     }
     Write-Verbose "GET $RequestUrl"
-    return (Get-NbxObject -Uri $RequestUrl).results
+    return (Get-NetboxObject -Uri $RequestUrl).results
 
 }
 
@@ -123,7 +170,7 @@ function Get-NbxDevice {
         $RequestUrl += "&name=$DeviceName"
     }
     Write-Verbose "GET $RequestUrl"
-    return (Get-NbxObject -Url).results
+    return (Get-NetboxObject -Url).results
 
 }
 
@@ -143,7 +190,7 @@ function Get-NbxDeviceType {
         $RequestUrl += "&model=$Model"
     }
     Write-Verbose "GET $RequestUrl"
-    return (Get-NbxObject -Uri $RequestUrl).results
+    return (Get-NetboxObject -Uri $RequestUrl).results
 
 }
 
@@ -163,7 +210,7 @@ function Get-NbxDeviceRole {
         $RequestUrl += "&name=$RoleName"
     }
     Write-Verbose "GET $RequestUrl"
-    return (Get-NbxObject -Uri $RequestUrl).results
+    return (Get-NetboxObject -Uri $RequestUrl).results
 
 }
 
@@ -183,7 +230,7 @@ function Get-NbxSite {
         $RequestUrl += "&name=$SiteName"
     }
     Write-Verbose "GET $RequestUrl"
-    return (Get-NbxObject -Uri $RequestUrl).results
+    return (Get-NetboxObject -Uri $RequestUrl).results
 }
 
 function Get-NbxVirtualChassis {
@@ -202,7 +249,7 @@ function Get-NbxVirtualChassis {
         $RequestUrl += "&name=$Name"
     }
     Write-Verbose "GET $RequestUrl"
-    return (Get-NbxObject -Uri $RequestUrl).results
+    return (Get-NetboxObject -Uri $RequestUrl).results
 }
 
 
@@ -231,7 +278,7 @@ function Get-NbxVlan {
         $RequestUrl += "&site_id=$((Get-NbxSite -SiteName $SiteName).id)"
     }
     Write-Verbose "GET $RequestUrl"
-    return (Get-NbxObject -Uri $RequestUrl).results
+    return (Get-NetboxObject -Uri $RequestUrl).results
 }
 
 function Get-NbxPrefix {
@@ -250,7 +297,7 @@ function Get-NbxPrefix {
         $RequestUrl += "&prefix=$($CIDR.Replace('/','%2F'))"
     }
     Write-Verbose $RequestUrl
-    return (Get-NbxObject -Uri $RequestUrl).results
+    return (Get-NetboxObject -Uri $RequestUrl).results
 }
 
 function Get-NbxVlanGroup {
@@ -277,7 +324,7 @@ function Get-NbxVlanGroup {
         $RequestUrl += "&site=$((Get-NbxSite -SiteName $SiteName).id)"
     }
     Write-Verbose "GET $RequestUrl"
-    return (Get-NbxObject -Uri $RequestUrl).results
+    return (Get-NetboxObject -Uri $RequestUrl).results
 }
 
 function Get-NbxIPAddress {
@@ -297,7 +344,7 @@ function Get-NbxIPAddress {
         $RequestUrl += "&address=$IPAddress"
     }
     Write-Verbose "GET $RequestUrl"
-    return (Get-NbxObject -Uri $RequestUrl).results
+    return (Get-NetboxObject -Uri $RequestUrl).results
 
 }
 
@@ -331,7 +378,7 @@ function Get-NbxFhrpGroup {
     }
 
     Write-Verbose "GET $RequestUrl"
-    return (Get-NbxObject -Uri $RequestUrl).results
+    return (Get-NetboxObject -Uri $RequestUrl).results
 
 }
 
@@ -352,7 +399,7 @@ function Get-NbxIpamRole {
         $RequestUrl += "&name=$Name"
     }
     Write-Verbose "GET $RequestUrl"
-    return (Get-NbxObject -Uri $RequestUrl).results
+    return (Get-NetboxObject -Uri $RequestUrl).results
 
 }
 
@@ -419,7 +466,7 @@ function New-NbxDevice {
     $DeviceRole = Get-NbxDeviceRole -RoleName $RoleName
     $DeviceSite = Get-NbxSite -SiteName $SiteName
 
-    Invoke-RestMethod -Method Post -Uri "$Global:NbxUrl/api/dcim/devices/" -Headers $NbxPostHeaders -Body (@{
+    Set-NetboxObject -Method Post -Uri "$Global:NbxUrl/api/dcim/devices/"-Body @{
         name = $DeviceName
         device_type = $DeviceType.id
         serial = $SerialNumber
@@ -428,10 +475,9 @@ function New-NbxDevice {
         custom_fields = @{
             auth_mechanism = $AuthMechanism
         }
-    } | ConvertTo-Json -Depth 5) | Out-Null
+    }
     $Device = Get-NbxDevice -DeviceName $DeviceName
     return $Device
-
 }
 
 
@@ -606,11 +652,11 @@ function New-NbxInterface {
     }
 
 
-    Invoke-RestMethod -Method Post -Uri "$Global:NbxUrl/api/dcim/interfaces/" -Headers $NbxPostHeaders -Body (@{
+    Set-NetboxObject -Method Post -Uri "$Global:NbxUrl/api/dcim/interfaces/" -Body @{
         name = $InterfaceName
         device = $Device[0].id
         type = $InterfaceType
-    } | ConvertTo-Json -Depth 5) | Out-Null
+    }
     Get-NbxInterface -DeviceName $DeviceName | Where-Object { $PSItem.name -eq $InterfaceName }
 }
 
@@ -630,6 +676,11 @@ function New-NbxIPAddress {
             Position = 1
         )]
         [string]$DNSName,
+
+        [Parameter(
+            Mandatory = $false
+        )]
+        [string]$Description,
 
         [Parameter(
             Mandatory = $false
@@ -695,6 +746,7 @@ function New-NbxIPAddress {
         address = $IPAddress
         dns_name = $DNSName
         status = $Status
+        description = $Description
     }
 
     if (!($DeviceName -and $InterfaceName) -and ($DeviceName -or $InterfaceName)) {
@@ -727,11 +779,11 @@ function New-NbxIPAddress {
 
     if (!$NbxIPAddress) {
         Write-Verbose "POST`n$($CreateRequest | ConvertTo-Json -Depth 5)"
-        Invoke-RestMethod -Method Post -Uri "$Global:NbxUrl/api/ipam/ip-addresses/" -Headers $NbxPostHeaders -Body ($CreateRequest | ConvertTo-Json -Depth 5)
+        Set-NetboxObject -Method Post -Uri "$Global:NbxUrl/api/ipam/ip-addresses/" -Body $CreateRequest
     }
     else {
         Write-Verbose "PATCH`n$($CreateRequest | ConvertTo-Json -Depth 5)"
-        [void](Invoke-RestMethod -Method Patch -Uri "$Global:NbxUrl/api/ipam/ip-addresses/$($NbxIPAddress.id)/" -Headers $NbxPostHeaders -Body ($CreateRequest | ConvertTo-Json -Depth 5))
+        Set-NetboxObject -Method Patch -Uri "$Global:NbxUrl/api/ipam/ip-addresses/$($NbxIPAddress.id)/" -Body $CreateRequest
     }
     $NbxIPAddress = Get-NbxIPAddress -IPAddress $IPAddress
     return $NbxIPAddress
@@ -788,11 +840,11 @@ function New-NbxFhrpGroup {
     $FhrpGroup = Get-NbxFhrpGroup -GroupId $GroupId -Name $Name
     if (!$FhrpGroup) {
         Write-Verbose "POST`n$($CreateRequest | ConvertTo-Json -Depth 5)"
-        [void](Invoke-RestMethod -Method Post -Uri "$Global:NbxUrl/api/ipam/fhrp-groups/" -Headers $NbxPostHeaders -Body ($CreateRequest | ConvertTo-Json -Depth 5))
+        Set-NetboxObject -Method Post -Uri "$Global:NbxUrl/api/ipam/fhrp-groups/" -Body $CreateRequest
     }
     else {
         Write-Verbose "PATCH`n$($CreateRequest | ConvertTo-Json -Depth 5)"
-        [void](Invoke-RestMethod -Method Patch -Uri "$Global:NbxUrl/api/ipam/fhrp-groups/$($FhrpGroup.id)/" -Headers $NbxPostHeaders -Body ($CreateRequest | ConvertTo-Json -Depth 5))
+        Set-NetboxObject -Method Patch -Uri "$Global:NbxUrl/api/ipam/fhrp-groups/$($FhrpGroup.id)/" -Body $CreateRequest
     }
 
     if ($IPAddress) {
@@ -863,10 +915,10 @@ function New-NbxVlan {
     }
 
     if (!$Vlan) {
-        [void](Invoke-RestMethod -Method Post -Uri "$Global:NbxUrl/api/ipam/vlans/" -Headers $NbxPostHeaders -Body ($CreateRequest | ConvertTo-Json -Depth 5))
+        Set-NetboxObject -Method Post -Uri "$Global:NbxUrl/api/ipam/vlans/" -Body $CreateRequest
     }
     else {
-        [void](Invoke-RestMethod -Method Patch -Uri "$Global:NbxUrl/api/ipam/vlans/$($Vlan.id)/" -Headers $NbxPostHeaders -Body ($CreateRequest | ConvertTo-Json -Depth 5))
+        Set-NetboxObject -Method Patch -Uri "$Global:NbxUrl/api/ipam/vlans/$($Vlan.id)/" -Body $CreateRequest
     }
     $Vlan = Get-NbxVlan -VlanId $VlanId -SiteName $SiteName
     return $Vlan
@@ -938,10 +990,10 @@ function New-NbxPrefix {
     Write-Verbose ($CreateRequest | ConvertTo-Json -Depth 5)
 
     if (!$Prefix) {
-        [void](Invoke-RestMethod -Method Post -Uri "$Global:NbxUrl/api/ipam/prefixes/" -Headers $NbxPostHeaders -Body ($CreateRequest | ConvertTo-Json -Depth 5))
+        Set-NetboxObject -Method Post -Uri "$Global:NbxUrl/api/ipam/prefixes/" -Body $CreateRequest
     }
     else {
-        [void](Invoke-RestMethod -Method Patch -Uri "$Global:NbxUrl/api/ipam/prefixes/$($Prefix.id)/" -Headers $NbxPostHeaders -Body ($CreateRequest | ConvertTo-Json -Depth 5))
+        Set-NetboxObject -Method Patch -Uri "$Global:NbxUrl/api/ipam/prefixes/$($Prefix.id)/" -Body $CreateRequest
     }
     $Prefix = Get-NbxPrefix $CIDR
     return $Prefix
@@ -982,7 +1034,7 @@ function Set-NbxInterfacePrimaryMac {
         return
     }
 
-    $mac = Get-NbxObject -Uri "$Global:NbxUrl/api/dcim/mac-addresses/?mac_address=$MacAddress&assigned_object_id=$($Interface.id)"
+    $mac = Get-NetboxObject -Uri "$Global:NbxUrl/api/dcim/mac-addresses/?mac_address=$MacAddress&assigned_object_id=$($Interface.id)"
     if ($mac.results.Count -eq 0) {
         Write-Verbose ($NbxPostHeaders | ConvertTo-Json -Depth 5)
         $MacBody = @{
@@ -991,13 +1043,13 @@ function Set-NbxInterfacePrimaryMac {
             assigned_object_id = $Interface.id
         } | ConvertTo-Json -Depth 5
         Write-Verbose $MacBody
-        $mac = Invoke-RestMethod -Method Post -Uri "$Global:NbxUrl/api/dcim/mac-addresses/" -Headers $NbxPostHeaders -Body $MacBody
+        $mac = Set-NetboxObject -Method Post -Uri "$Global:NbxUrl/api/dcim/mac-addresses/" -Body $MacBody
     }
     else {
         $mac = $mac.results[0]
     }
 
-    Invoke-RestMethod -Method Patch -Uri "$Global:NbxUrl/api/dcim/interfaces/$($Interface.id)/" -Headers $NbxPostHeaders -Body (@{ primary_mac_address = $mac.id } | ConvertTo-Json -Depth 5)
+    Set-NetboxObject -Method Patch -Uri "$Global:NbxUrl/api/dcim/interfaces/$($Interface.id)/" -Body @{primary_mac_address = $mac.id}
 }
 
 function Set-NbxInterfaceFhrpGroup {
@@ -1049,12 +1101,12 @@ function Set-NbxInterfaceFhrpGroup {
         priority = $Priority
     }
 
-    $Assignment = (Get-NbxObject -Uri "$Global:NbxUrl/api/ipam/fhrp-group-assignments/?interface_id=$($Interface.id)&group_id=$($FhrpGroup.id)").results
+    $Assignment = (Get-NetboxObject -Uri "$Global:NbxUrl/api/ipam/fhrp-group-assignments/?interface_id=$($Interface.id)&group_id=$($FhrpGroup.id)").results
     if ($Assinment) {
         return $Assignment
     }
 
-    Invoke-RestMethod -Method Post -Uri "$Global:NbxUrl/api/ipam/fhrp-group-assignments/" -Headers $NbxPostHeaders -Body ($CreateRequest | ConvertTo-Json -Depth 5)
+    Set-NetboxObject -Method Post -Uri "$Global:NbxUrl/api/ipam/fhrp-group-assignments/" -Body $CreateRequest
 
 }
 #endregion
